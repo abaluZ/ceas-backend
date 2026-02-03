@@ -1,0 +1,46 @@
+# Dependencias
+node_modules/
+vendor/
+venv/
+__pycache__/
+
+# Variables de entorno (MUY IMPORTANTE - credenciales sensibles)
+.env
+.env.local
+.env.*.local
+
+# Logs
+*.log
+logs/
+
+# Archivos del sistema
+.DS_Store
+Thumbs.db
+
+# IDE - Visual Studio Code
+.vscode/
+.idea/
+
+# Caché de Python
+__pycache__/
+
+# Archivos temporales
+*.tmp
+*.temp
+*.swp
+*.swo
+*~
+
+# Build y distribución
+dist/
+build/
+*.tgz
+
+# Coverage (si usas tests)
+coverage/
+.nyc_output/
+
+# Archivos de lock opcionales (depende de tu preferencia)
+# package-lock.json (algunos prefieren versionarlo, otros no)
+# npm-debug.log
+# yarn-error.log
