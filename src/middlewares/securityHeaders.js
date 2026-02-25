@@ -127,8 +127,40 @@ function secureCors(allowedOrigins = []) {
   };
 }
 
+/**
+ * =====================================================
+ * MIDDLEWARE PARA FORZAR HTTPS EN PRODUCCIÓN
+ * =====================================================
+ * En producción, Nginx maneja TLS (TLSv1.2/1.3) y envía
+ * el header X-Forwarded-Proto al backend.
+ * Este middleware rechaza requests no cifrados como defensa en profundidad.
+ */
+function requireHttps(req, res, next) {
+  // En desarrollo, permitir HTTP para facilitar pruebas locales
+  if (process.env.NODE_ENV !== 'production') {
+    return next();
+  }
+
+  // Verificar si la conexión es segura
+  // req.secure: conexión TLS directa
+  // x-forwarded-proto: TLS terminado en Nginx/Load Balancer
+  const isSecure = req.secure || req.headers['x-forwarded-proto'] === 'https';
+
+  if (!isSecure) {
+    // ⚠️ SEGURIDAD: Rechazar requests HTTP en producción
+    // No redirigir (podría exponer datos en el redirect)
+    return res.status(403).json({
+      error: 'Se requiere HTTPS para acceder a esta API',
+      code: 'HTTPS_REQUIRED',
+    });
+  }
+
+  return next();
+}
+
 module.exports = {
   securityHeaders,
   secureCors,
+  requireHttps,
 };
 

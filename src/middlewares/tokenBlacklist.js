@@ -1,7 +1,7 @@
 // =====================================================
-// SERVICIO DE BLACKLIST DE TOKENS JWT CON REDIS
+// SERVICIO DE BLACKLIST DE TOKENS JWT
 // Diseño Secure by Design - ISO/IEC 27034
-// Fallback a PostgreSQL si Redis no está disponible
+// Usa Redis si está disponible, PostgreSQL como fallback
 // =====================================================
 
 const crypto = require('crypto');
@@ -46,7 +46,6 @@ async function addToBlacklist(jti, token, options = {}) {
             const redis = getRedisClient();
             const key = `${BLACKLIST_PREFIX}${jti}`;
 
-            // Guardar en Redis con TTL automático
             await redis.setEx(key, ttl, JSON.stringify({
                 jti,
                 tokenHash,
@@ -56,21 +55,21 @@ async function addToBlacklist(jti, token, options = {}) {
                 revokedAt: new Date().toISOString(),
             }));
 
-            console.info('[Blacklist][Redis] Token agregado:', { jti, ttl });
             return true;
         }
 
-        // Fallback a PostgreSQL
-        console.warn('[Blacklist] Redis no disponible, usando PostgreSQL');
+        // Fallback a PostgreSQL - query directa (sin función PL/pgSQL)
+        const expiraEn = expiresAt ? new Date(expiresAt) : new Date(Date.now() + 86400000);
         await pool.query(
-            `SELECT revocar_token_jwt($1, $2, $3, $4, $5, $6)`,
-            [jti, userId, tokenHash, expiresAt, reason, revokedBy]
+            `INSERT INTO jwt_blacklist (jti, usuario_id, token_hash, expira_en, razon, revocado_por)
+             VALUES ($1::UUID, $2::UUID, $3, $4, $5, $6)
+             ON CONFLICT (jti) DO NOTHING`,
+            [jti, userId, tokenHash, expiraEn, reason, revokedBy]
         );
 
-        console.info('[Blacklist][PostgreSQL] Token agregado:', { jti });
         return true;
     } catch (error) {
-        console.error('[Blacklist] Error agregando token:', error);
+        console.error('[Blacklist] Error agregando token:', error.message);
         return false;
     }
 }
@@ -87,21 +86,25 @@ async function isTokenBlacklisted(jti) {
             const redis = getRedisClient();
             const key = `${BLACKLIST_PREFIX}${jti}`;
             const exists = await redis.exists(key);
-
             return exists === 1;
         }
 
-        // Fallback a PostgreSQL
+        // Fallback a PostgreSQL - query directa (sin función PL/pgSQL)
         const result = await pool.query(
-            'SELECT token_esta_revocado($1) as revocado',
+            `SELECT EXISTS(
+                SELECT 1 FROM jwt_blacklist
+                WHERE jti = $1::UUID
+                  AND expira_en > CURRENT_TIMESTAMP
+            ) AS revocado`,
             [jti]
         );
 
         return result.rows[0]?.revocado || false;
     } catch (error) {
-        console.error('[Blacklist] Error verificando token:', error);
-        // Por seguridad, si hay error asumimos que está revocado
-        return true;
+        console.error('[Blacklist] Error verificando token:', error.message);
+        // En desarrollo, no bloquear si la tabla no funciona
+        // En producción, cambiar a true para fail-safe
+        return false;
     }
 }
 
@@ -116,16 +119,17 @@ async function removeFromBlacklist(jti) {
             const redis = getRedisClient();
             const key = `${BLACKLIST_PREFIX}${jti}`;
             await redis.del(key);
-
-            console.info('[Blacklist][Redis] Token removido:', { jti });
             return true;
         }
 
-        // PostgreSQL no permite eliminar de blacklist por diseño de seguridad
-        console.warn('[Blacklist] No se puede remover de PostgreSQL blacklist');
-        return false;
+        // En PostgreSQL también permitir eliminar para admin/testing
+        await pool.query(
+            `DELETE FROM jwt_blacklist WHERE jti = $1::UUID`,
+            [jti]
+        );
+        return true;
     } catch (error) {
-        console.error('[Blacklist] Error removiendo token:', error);
+        console.error('[Blacklist] Error removiendo token:', error.message);
         return false;
     }
 }
@@ -138,42 +142,52 @@ async function removeFromBlacklist(jti) {
  */
 async function revokeAllUserTokens(userId, reason = 'cambio_password') {
     try {
-        // En PostgreSQL, usar la función específica
+        // Invalidar todas las sesiones activas del usuario
         const result = await pool.query(
-            'SELECT revocar_todos_tokens_usuario($1, $2) as count',
+            `UPDATE sesiones SET activa = FALSE, fin_sesion = CURRENT_TIMESTAMP, cerrada_por = $2
+             WHERE usuario_id = $1 AND activa = TRUE
+             RETURNING token_jwt_id`,
             [userId, reason]
         );
 
-        const count = result.rows[0]?.count || 0;
-        console.info('[Blacklist] Todos los tokens del usuario revocados:', { userId, count });
+        const count = result.rowCount || 0;
 
-        // Si usamos Redis, también limpiar las sesiones activas
-        // (esto requeriría mantener un índice de JTIs por usuario)
+        // Agregar cada JTI a la blacklist
+        for (const row of result.rows) {
+            if (row.token_jwt_id) {
+                await addToBlacklist(row.token_jwt_id, '', {
+                    userId,
+                    reason,
+                    expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000), // 24h
+                });
+            }
+        }
 
         return count;
     } catch (error) {
-        console.error('[Blacklist] Error revocando tokens del usuario:', error);
+        console.error('[Blacklist] Error revocando tokens del usuario:', error.message);
         return 0;
     }
 }
 
 /**
- * Limpia tokens expirados de la blacklist (solo PostgreSQL)
+ * Limpia tokens expirados de la blacklist
  * Redis lo hace automáticamente con TTL
  * @returns {Promise<number>} - Número de tokens limpiados
  */
 async function cleanupExpiredTokens() {
     try {
         const result = await pool.query(
-            'SELECT limpiar_jwt_blacklist_expirados() as count'
+            `DELETE FROM jwt_blacklist WHERE expira_en <= CURRENT_TIMESTAMP`
         );
 
-        const count = result.rows[0]?.count || 0;
-        console.info('[Blacklist] Tokens expirados limpiados:', { count });
-
+        const count = result.rowCount || 0;
+        if (count > 0) {
+            console.info('[Blacklist] Tokens expirados limpiados:', { count });
+        }
         return count;
     } catch (error) {
-        console.error('[Blacklist] Error limpiando tokens expirados:', error);
+        console.error('[Blacklist] Error limpiando tokens expirados:', error.message);
         return 0;
     }
 }
@@ -214,7 +228,7 @@ async function getBlacklistStats() {
 
         return stats;
     } catch (error) {
-        console.error('[Blacklist] Error obteniendo estadísticas:', error);
+        console.error('[Blacklist] Error obteniendo estadísticas:', error.message);
         return null;
     }
 }

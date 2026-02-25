@@ -9,7 +9,7 @@ const morgan = require('morgan');
 const rateLimit = require('express-rate-limit');
 
 // Middlewares de seguridad y utilidad
-const { securityHeaders, secureCors } = require('./middlewares/securityHeaders');
+const { securityHeaders, secureCors, requireHttps } = require('./middlewares/securityHeaders');
 const { errorHandler, notFoundHandler } = require('./middlewares/errorHandler');
 const { attachRequestId } = require('./middlewares/attachRequestId');
 const { sanitizeInputs, limitArraySize } = require('./middlewares/validateRequest');
@@ -28,7 +28,12 @@ const app = express();
 // 1. Identificación de Request (Lo primero para tracking)
 app.use(attachRequestId);
 
-// 2. Seguridad Básica de Headers (Helmet + Custom)
+// 2. Enforcement de HTTPS en producción
+// En producción, Nginx termina TLS y envía X-Forwarded-Proto
+// Este middleware rechaza requests HTTP como defensa en profundidad
+app.use(requireHttps);
+
+// 3. Seguridad Básica de Headers (Helmet + Custom)
 app.use(helmet());
 app.use(securityHeaders);
 
@@ -61,8 +66,8 @@ app.use(morgan('combined'));
 // 6. Rate Limiting General
 // Aplicar a todas las rutas para prevenir abuso
 const globalLimiter = rateLimit({
-  windowMs: process.env.RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000, // 15 minutos
-  max: process.env.RATE_LIMIT_MAX_REQUESTS || 100, // Límite por IP
+  windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000, // 15 minutos
+  max: parseInt(process.env.RATE_LIMIT_MAX_REQUESTS, 10) || 100, // Límite por IP
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiadas solicitudes, por favor intente más tarde.' },
@@ -71,8 +76,8 @@ app.use('/api', globalLimiter);
 
 // 7. Rate Limiting Estricto para Auth
 const authLimiter = rateLimit({
-  windowMs: process.env.AUTH_RATE_LIMIT_WINDOW_MS || 15 * 60 * 1000,
-  max: process.env.AUTH_RATE_LIMIT_MAX_REQUESTS || 20, // Más estricto para login/registro
+  windowMs: parseInt(process.env.AUTH_RATE_LIMIT_WINDOW_MS, 10) || 15 * 60 * 1000,
+  max: parseInt(process.env.AUTH_RATE_LIMIT_MAX_REQUESTS, 10) || 20, // Más estricto para login/registro
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Demasiados intentos de autenticación, por favor intente más tarde.' },

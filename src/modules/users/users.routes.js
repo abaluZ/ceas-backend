@@ -31,7 +31,10 @@ router.post(
   '/',
   requireRole(['SUPER_ADMINISTRADOR']),
   [
-    body('email').isEmail().normalizeEmail(),
+    body('email')
+      .isEmail()
+      .trim()
+      .customSanitizer((value) => value.toLowerCase()),
     body('password').isString().isLength({ min: 8, max: 72 }),
     body('nombre').isString().notEmpty(),
     body('apellido').isString().notEmpty(),
@@ -52,6 +55,63 @@ router.delete(
   requireRole(['SUPER_ADMINISTRADOR']),
   [param('id').isUUID()],
   usersController.softDeleteUser,
+);
+
+// PATCH /api/users/:id/disable - Deshabilitar usuario (no eliminar)
+router.patch(
+  '/:id/disable',
+  requireRole(['SUPER_ADMINISTRADOR', 'ADMINISTRADOR_FINANCIERO']),
+  [param('id').isUUID()],
+  usersController.disableUser,
+);
+
+// PATCH /api/users/:id/enable - Habilitar usuario
+router.patch(
+  '/:id/enable',
+  requireRole(['SUPER_ADMINISTRADOR', 'ADMINISTRADOR_FINANCIERO']),
+  [param('id').isUUID()],
+  usersController.enableUser,
+);
+
+// PATCH /api/users/:id/role - Actualizar rol de un usuario (solo Super Admin)
+router.patch(
+  '/:id/role',
+  requireRole(['SUPER_ADMINISTRADOR']),
+  [
+    param('id').isUUID(),
+    body('rolId').isUUID(),
+  ],
+  usersController.updateUserRole,
+);
+
+// GET /api/users/:id/roles - Obtener roles de un usuario
+router.get(
+  '/:id/roles',
+  requireRole(['SUPER_ADMINISTRADOR']),
+  [param('id').isUUID()],
+  usersController.getUserRoles,
+);
+
+// GET /api/users/:id/permissions - Obtener permisos de un usuario
+router.get(
+  '/:id/permissions',
+  requireRole(['SUPER_ADMINISTRADOR']),
+  [param('id').isUUID()],
+  usersController.getUserPermissions,
+);
+
+// GET /api/users/roles/all - Obtener todos los roles
+router.get(
+  '/roles/all',
+  requireRole(['SUPER_ADMINISTRADOR']),
+  usersController.getAllRoles,
+);
+
+// GET /api/users/permissions/all - Obtener todos los permisos
+router.get(
+  '/permissions/all',
+  requireRole(['SUPER_ADMINISTRADOR']),
+  usersController.getAllPermissions,
 );
 
 module.exports = router;

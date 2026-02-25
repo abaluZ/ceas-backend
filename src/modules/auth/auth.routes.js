@@ -9,7 +9,10 @@ const router = express.Router();
 router.post(
   '/login',
   [
-    body('email').isEmail().normalizeEmail(),
+    body('email')
+      .isEmail()
+      .trim()
+      .customSanitizer((value) => value.toLowerCase()),
     body('password').isString().isLength({ min: 8, max: 72 }),
   ],
   authController.login,

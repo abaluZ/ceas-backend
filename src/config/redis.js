@@ -3,7 +3,17 @@
 // Diseño Secure by Design - ISO/IEC 27034
 // =====================================================
 
-const redis = require('redis');
+// Redis es opcional - el sistema funciona sin él.
+// Solo se habilita si REDIS_ENABLED=true para evitar ruido en desarrollo.
+const REDIS_ENABLED = (process.env.REDIS_ENABLED || '').toLowerCase() === 'true';
+let redis = null;
+if (REDIS_ENABLED) {
+    try {
+        redis = require('redis');
+    } catch (error) {
+        console.warn('[Redis] REDIS_ENABLED=true pero el paquete redis no está instalado.');
+    }
+}
 
 let redisClient = null;
 let isRedisAvailable = false;
@@ -12,15 +22,21 @@ let isRedisAvailable = false;
  * Inicializa el cliente de Redis
  */
 async function initRedis() {
+    if (!REDIS_ENABLED) {
+        return null;
+    }
+
+    // Si Redis no está disponible, retornar sin error
+    if (!redis) {
+        console.warn('[Redis] Redis no disponible. El sistema funcionará con fallback en PostgreSQL.');
+        return null;
+    }
+    
     try {
         redisClient = redis.createClient({
             socket: {
                 host: process.env.REDIS_HOST || 'localhost',
                 port: parseInt(process.env.REDIS_PORT || '6379', 10),
-            },
-            password: process.env.REDIS_PASSWORD || undefined,
-            // Configuración de reintentos
-            socket: {
                 reconnectStrategy: (retries) => {
                     if (retries > 10) {
                         console.error('[Redis] Too many retries, giving up');
@@ -30,6 +46,7 @@ async function initRedis() {
                     return retries * 100;
                 },
             },
+            password: process.env.REDIS_PASSWORD || undefined,
         });
 
         redisClient.on('error', (err) => {

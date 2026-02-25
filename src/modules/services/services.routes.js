@@ -11,6 +11,13 @@ const router = express.Router();
 // GET /api/services - lista de servicios (pública/autenticada)
 router.get('/', servicesController.listServices);
 
+// GET /api/services/:id - obtener servicio por ID
+router.get(
+  '/:id',
+  [param('id').isUUID()],
+  servicesController.getServiceById,
+);
+
 // A partir de aquí, se requiere autenticación para modificar
 router.use(authJwt);
 

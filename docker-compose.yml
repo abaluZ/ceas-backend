@@ -1,0 +1,56 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    container_name: app-movil-segura-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: app_movil_segura
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ../base de datos/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ../base de datos/rls.sql:/docker-entrypoint-initdb.d/02-rls.sql
+      - ../base de datos/audit_triggers.sql:/docker-entrypoint-initdb.d/03-audit_triggers.sql
+      - ../base de datos/seed.sql:/docker-entrypoint-initdb.d/04-seed.sql
+      - ../base de datos/seed_usuarios_prueba.sql:/docker-entrypoint-initdb.d/05-seed_usuarios_prueba.sql
+      - ../base de datos/seed_pagos_acciones.sql:/docker-entrypoint-initdb.d/06-seed_pagos_acciones.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build: .
+    container_name: app-movil-segura-backend
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: development
+      PORT: 3000
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_USER: postgres
+      DB_PASSWORD: postgres
+      DB_NAME: app_movil_segura
+      DB_SSL: "false"
+      JWT_ACCESS_SECRET: tu-secret-key-super-segura-para-access-token-cambiar-en-produccion
+      JWT_REFRESH_SECRET: tu-secret-key-super-segura-para-refresh-token-cambiar-en-produccion
+      JWT_ACCESS_EXPIRY: 15m
+      JWT_REFRESH_EXPIRY: 7d
+      ENCRYPTION_KEY: default-key-32-characters-long!!
+      CORS_ORIGIN: http://localhost:3000,http://localhost:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - .:/app
+      - /app/node_modules
+    command: npm run dev
+
+volumes:
+  postgres_data:

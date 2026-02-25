@@ -24,6 +24,13 @@ router.get(
   reservationsController.listReservations,
 );
 
+// GET /api/reservations/:id - Obtener reserva por ID
+router.get(
+  '/:id',
+  [param('id').isUUID()],
+  reservationsController.getReservationById,
+);
+
 // POST /api/reservations - Crear reserva
 router.post(
   '/',
@@ -35,11 +42,31 @@ router.post(
   reservationsController.createReservation,
 );
 
+// PATCH /api/reservations/:id - Actualizar reserva
+router.patch(
+  '/:id',
+  [param('id').isUUID()],
+  reservationsController.updateReservation,
+);
+
 // PATCH /api/reservations/:id/cancel - Cancelar reserva propia o por admin
 router.patch(
   '/:id/cancel',
   [param('id').isUUID()],
   reservationsController.cancelReservation,
+);
+
+// DELETE /api/reservations/:id - Soft delete de reserva (solo admin)
+router.delete(
+  '/:id',
+  requireRole([
+    'SUPER_ADMINISTRADOR',
+    'ADMINISTRADOR_DEPORTIVO',
+    'ADMINISTRADOR_HOTEL_SALONES',
+    'ADMINISTRADOR_COMEDORES',
+  ]),
+  [param('id').isUUID()],
+  reservationsController.softDeleteReservation,
 );
 
 module.exports = router;

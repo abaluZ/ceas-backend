@@ -22,7 +22,8 @@ const emailValidator = (field = 'email') => {
     return body(field)
         .isEmail()
         .withMessage('Email inválido')
-        .normalizeEmail()
+        .trim()
+        .customSanitizer((value) => value.toLowerCase())
         .isLength({ max: 255 })
         .withMessage('Email demasiado largo');
 };

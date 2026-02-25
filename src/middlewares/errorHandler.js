@@ -117,11 +117,31 @@ function errorHandler(err, req, res, next) {
     });
   }
 
+  // Errores de conexión a base de datos
+  if (err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND') {
+    console.error(`[Critical][${req.id}] Error de conexión a base de datos:`, err.message);
+    return res.status(503).json({
+      error: 'Servicio temporalmente no disponible',
+      requestId: req.id,
+    });
+  }
+
+  if (err.code === '28P01' || err.code === '3D000') {
+    // PostgreSQL authentication failed o database does not exist
+    console.error(`[Critical][${req.id}] Error de autenticación o base de datos:`, err.message);
+    return res.status(503).json({
+      error: 'Error de configuración del servidor',
+      requestId: req.id,
+    });
+  }
+
   // Error desconocido o de programación
   // NO revelar detalles al cliente por seguridad
   console.error(`[Critical][${req.id}] Error no manejado:`, {
     error: err,
-    stack: err.stack,
+    message: err.message,
+    code: err.code,
+    stack: process.env.NODE_ENV === 'development' ? err.stack : undefined,
   });
 
   return res.status(500).json({
