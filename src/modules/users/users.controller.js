@@ -231,6 +231,27 @@ async function getAllPermissions(_req, res, next) {
   }
 }
 
+async function changePassword(req, res, next) {
+  const errors = validationResult(req);
+  if (!errors.isEmpty()) {
+    return res.status(400).json({ errors: errors.array() });
+  }
+  try {
+    const userId = req.user.id;
+    const { currentPassword, newPassword } = req.body;
+    await userService.changePassword(userId, currentPassword, newPassword);
+    return res.status(200).json({ message: 'Contraseña actualizada exitosamente' });
+  } catch (err) {
+    if (err.message === 'Contraseña actual incorrecta') {
+      return res.status(400).json({ error: err.message });
+    }
+    if (err.message === 'Usuario no encontrado') {
+      return res.status(404).json({ error: err.message });
+    }
+    return next(err);
+  }
+}
+
 module.exports = {
   getMe,
   listUsers,
@@ -245,4 +266,5 @@ module.exports = {
   getUserPermissions,
   getAllRoles,
   getAllPermissions,
+  changePassword,
 };

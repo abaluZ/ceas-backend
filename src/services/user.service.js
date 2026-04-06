@@ -615,6 +615,33 @@ async function getAllPermissions() {
   }
 }
 
+/**
+ * Cambia la contraseña del usuario autenticado
+ * Verifica la contraseña actual antes de actualizar
+ */
+async function changePassword(userId, currentPassword, newPassword) {
+  const client = await pool.connect();
+  try {
+    // Obtener hash actual
+    const result = await client.query(
+      `SELECT password_hash FROM usuarios WHERE id = $1 AND deleted_at IS NULL AND activo = TRUE`,
+      [userId]
+    );
+    if (result.rows.length === 0) throw new Error('Usuario no encontrado');
+
+    const valid = await bcrypt.compare(currentPassword, result.rows[0].password_hash);
+    if (!valid) throw new Error('Contraseña actual incorrecta');
+
+    const newHash = await bcrypt.hash(newPassword, 10);
+    await client.query(
+      `UPDATE usuarios SET password_hash = $1, updated_at = NOW() WHERE id = $2`,
+      [newHash, userId]
+    );
+  } finally {
+    client.release();
+  }
+}
+
 module.exports = {
   getMyProfile,
   listUsers,
@@ -627,6 +654,7 @@ module.exports = {
   updateUserRole,
   getUserRoles,
   getUserPermissions,
+  changePassword,
   getAllRoles,
   getAllPermissions,
 };

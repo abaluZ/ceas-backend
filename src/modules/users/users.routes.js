@@ -12,6 +12,22 @@ router.use(authJwt);
 // GET /api/users/me - Perfil propio
 router.get('/me', usersController.getMe);
 
+// PATCH /api/users/me/password - Cambiar contraseña propia
+router.patch(
+  '/me/password',
+  [
+    body('currentPassword').isString().notEmpty(),
+    body('newPassword')
+      .isString()
+      .isLength({ min: 8, max: 72 })
+      .matches(/[A-Z]/).withMessage('Debe contener al menos una mayúscula')
+      .matches(/[a-z]/).withMessage('Debe contener al menos una minúscula')
+      .matches(/[0-9]/).withMessage('Debe contener al menos un número')
+      .matches(/[^A-Za-z0-9]/).withMessage('Debe contener al menos un carácter especial'),
+  ],
+  usersController.changePassword,
+);
+
 // GET /api/users - Solo administradores (gestión)
 router.get(
   '/',
