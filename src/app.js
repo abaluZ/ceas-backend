@@ -50,7 +50,14 @@ if (process.env.NODE_ENV === 'production') {
   app.use(cors({
     origin: allowedOrigins.includes('*') ? true : allowedOrigins,
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS']
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    exposedHeaders: [
+      'X-Frame-Options',
+      'X-Content-Type-Options',
+      'Strict-Transport-Security',
+      'Content-Security-Policy',
+      'X-XSS-Protection',
+    ],
   }));
 }
 

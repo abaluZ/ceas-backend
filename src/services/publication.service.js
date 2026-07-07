@@ -2,7 +2,7 @@
 // Implementa lógica de gestión de publicaciones
 
 const { pool } = require('../config/db');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 
 /**
  * Lista publicaciones públicas

@@ -3,7 +3,7 @@
 
 const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID: uuidv4 } = require('crypto');
 const { pool } = require('../config/db');
 const crypto = require('crypto');
 
@@ -33,9 +33,10 @@ async function login(email, password, ipAddress, userAgent, dispositivo) {
 
     // Buscar usuario activo
     const userResult = await client.query(
-      `SELECT id, email, password_hash, nombre, apellido, activo, 
-              email_verificado, intentos_fallidos, bloqueado_hasta
-       FROM usuarios 
+      `SELECT id, email, password_hash, nombre, apellido, activo,
+              email_verificado, intentos_fallidos, bloqueado_hasta,
+              totp_habilitado
+       FROM usuarios
        WHERE email = $1 AND deleted_at IS NULL`,
       [email]
     );
@@ -83,11 +84,22 @@ async function login(email, password, ipAddress, userAgent, dispositivo) {
 
     // Resetear intentos fallidos
     await client.query(
-      `UPDATE usuarios 
+      `UPDATE usuarios
        SET intentos_fallidos = 0, bloqueado_hasta = NULL, ultimo_acceso = CURRENT_TIMESTAMP
        WHERE id = $1`,
       [user.id]
     );
+
+    // Si el usuario tiene 2FA activo, emitir temp_token en lugar de tokens normales
+    if (user.totp_habilitado) {
+      const tempToken = jwt.sign(
+        { sub: user.id, tipo: 'pre_2fa' },
+        process.env.JWT_ACCESS_SECRET,
+        { expiresIn: '5m' }
+      );
+      await client.query('COMMIT');
+      return { requiere_2fa: true, temp_token: tempToken };
+    }
 
     // Obtener roles del usuario
     const rolesResult = await client.query(

@@ -1,8 +1,8 @@
 // Middleware para asignar un ID de request (para trazabilidad y auditoría)
-const { v4: uuidv4 } = require('uuid');
+const { randomUUID } = require('crypto');
 
 function attachRequestId(req, _res, next) {
-  req.id = req.id || uuidv4();
+  req.id = req.id || randomUUID();
   next();
 }
 

@@ -19,7 +19,8 @@ const requiredEnvVars = [
   { name: 'JWT_ACCESS_SECRET', minLength: 32, description: 'Secret para access tokens JWT' },
   { name: 'JWT_REFRESH_SECRET', minLength: 32, description: 'Secret para refresh tokens JWT' },
   { name: 'ENCRYPTION_KEY', minLength: 32, description: 'Clave de encriptación AES-256' },
-  { name: 'DB_PASSWORD', minLength: 8, description: 'Contraseña de base de datos' },
+  // DB_PASSWORD solo requerida si no se usa DATABASE_URL
+  ...(process.env.DATABASE_URL ? [] : [{ name: 'DB_PASSWORD', minLength: 8, description: 'Contraseña de base de datos' }]),
 ];
 
 const missingVars = [];
